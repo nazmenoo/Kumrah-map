@@ -3,34 +3,272 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>خريطة تفاعلية</title>
+    <title>دليل المنشأة التفاعلي ثلاثي الأبعاد - الخمرة</title>
     <style>
-        body { margin: 0; padding: 0; font-family: Arial, sans-serif; }
-        #map { width: 100%; height: 100vh; }
-    </style>
-    <script>
-        var domain = "https://unpkg.com";
-        var path = "/leaflet@1.9.4/dist/leaflet";
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, sans-serif; }
+        body { background-color: #0b1120; color: #f8fafc; overflow: hidden; display: flex; flex-direction: column; height: 100vh; }
         
-        var css = document.createElement("link");
-        css.rel = "stylesheet";
-        css.href = domain + path + ".css";
-        document.head.appendChild(css);
+        header {
+            background: #111827; border-bottom: 1px solid #1e293b; padding: 10px 20px;
+            display: flex; justify-content: space-between; align-items: center; z-index: 10;
+        }
+        .title-box h1 { font-size: 17px; color: #38bdf8; }
+        .title-box p { font-size: 11px; color: #94a3b8; }
+        .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+        button {
+            background: #1e293b; color: #e2e8f0; border: 1px solid #334155;
+            padding: 6px 12px; border-radius: 6px; cursor: pointer; font-size: 12px; transition: 0.2s;
+        }
+        button:hover, button.active { background: #0284c7; border-color: #38bdf8; color: #fff; }
+        button.reset { background: #b45309; border-color: #f59e0b; }
 
-        var js = document.createElement("script");
-        js.src = domain + path + ".js";
-        js.onload = function() {
-            var map = L.map('map').setView([21.5433, 39.1728], 12);
-            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-                attribution: '© OpenStreetMap'
-            }).addTo(map);
-            var marker = L.marker([21.5433, 39.1728]).addTo(map);
-            marker.bindPopup("<b>أهلاً بك!</b><br>هذا موقعك على الخريطة التفاعلية.").openPopup();
-        };
-        document.head.appendChild(js);
-    </script>
+        .main-container { display: flex; flex: 1; position: relative; overflow: hidden; }
+        
+        aside {
+            width: 310px; background: rgba(17, 24, 39, 0.95); border-left: 1px solid #1e293b;
+            display: flex; flex-direction: column; padding: 15px; z-index: 5;
+        }
+        .aside-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+        .aside-header h3 { font-size: 14px; color: #e2e8f0; }
+        .aside-header span { font-size: 11px; color: #38bdf8; background: #1e293b; padding: 2px 8px; border-radius: 10px; }
+        
+        .search-box {
+            width: 100%; padding: 9px 12px; border-radius: 6px; border: 1px solid #334155;
+            background: #0f172a; color: #fff; margin-bottom: 10px; font-size: 13px;
+        }
+        .filters { display: flex; gap: 5px; flex-wrap: wrap; margin-bottom: 12px; }
+        .filter-btn { font-size: 11px; padding: 4px 8px; }
+        .locations-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-left: 4px; }
+        .locations-list::-webkit-scrollbar { width: 5px; }
+        .locations-list::-webkit-scrollbar-thumb { background: #334155; border-radius: 4px; }
+        
+        .loc-card {
+            background: #1e293b; padding: 10px 12px; border-radius: 8px; cursor: pointer;
+            border-right: 4px solid #38bdf8; transition: 0.2s;
+        }
+        .loc-card:hover { background: #334155; transform: translateX(-3px); }
+        .loc-card h4 { font-size: 13px; margin-bottom: 3px; color: #f1f5f9; }
+        .loc-card span { font-size: 11px; color: #94a3b8; }
+
+        #canvas-container { flex: 1; position: relative; }
+        .label-3d {
+            position: absolute; background: rgba(15, 23, 42, 0.9); color: #fff;
+            padding: 3px 8px; border-radius: 4px; font-size: 11px; pointer-events: none;
+            border: 1px solid rgba(56, 189, 248, 0.5); transform: translate(-50%, -50%);
+            white-space: nowrap; transition: opacity 0.2s; box-shadow: 0 2px 5px rgba(0,0,0,0.5);
+        }
+    </style>
 </head>
 <body>
-    <div id="map"></div>
+
+<header>
+    <div class="title-box">
+        <h1>دليل المنشأة التفاعلي ثلاثي الأبعاد - الخمرة / NDC & PDC</h1>
+        <p>نموذج تشغيلي تفاعلي • انقر على أي منطقة أو بوابة للتركيز، واسحب بالماوس للتدوير</p>
+    </div>
+    <div class="controls">
+        <button id="btn-2d">مسقط علوي 2D</button>
+        <button id="btn-labels" class="active">المسميات: مفعلة</button>
+        <button id="btn-sim" class="active">المحاكاة: نشطة</button>
+        <button id="btn-reset" class="reset">إعادة ضبط</button>
+    </div>
+</header>
+
+<div class="main-container">
+    <aside>
+        <div class="aside-header">
+            <h3>دليل المنشأة التفاعلي</h3>
+            <span id="count-badge">العناصر: 16</span>
+        </div>
+        <input type="text" id="search" class="search-box" placeholder="ابحث باسم المنطقة، الورشة، أو البوابة...">
+        <div class="filters">
+            <button class="filter-btn active" data-cat="all">الكل</button>
+            <button class="filter-btn" data-cat="storage">مناطق التخزين</button>
+            <button class="filter-btn" data-cat="workshops">الورش والخدمات</button>
+            <button class="filter-btn" data-cat="gates">البوابات والمستودعات</button>
+        </div>
+        <div class="locations-list" id="locations-list"></div>
+    </aside>
+    <div id="canvas-container"></div>
+</div>
+
+<script>
+    const container = document.getElementById('canvas-container');
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d');
+    container.appendChild(canvas);
+
+    function resize() {
+        canvas.width = container.clientWidth;
+        canvas.height = container.clientHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    const zonesData = [
+        { id: 1, name: "ساحة تخزين NDC الشمالية", cat: "storage", catName: "مناطق التخزين والسيارات", x: -45, z: -50, w: 65, d: 24, h: 6, color: "#2563eb" },
+        { id: 2, name: "منطقة التوزيع الرئيسية NDC", cat: "storage", catName: "مناطق التخزين والسيارات", x: -45, z: -15, w: 75, d: 28, h: 8, color: "#3b82f6" },
+        { id: 3, name: "ساحة NDC الوسطى الجنوبية", cat: "storage", catName: "مناطق التخزين والسيارات", x: -40, z: 20, w: 60, d: 22, h: 6, color: "#1d4ed8" },
+        { id: 4, name: "ساحة NDC الجنوبية الغربية", cat: "storage", catName: "مناطق التخزين والسيارات", x: -60, z: 50, w: 65, d: 24, h: 6, color: "#2563eb" },
+        { id: 5, name: "VLD - تخزين السيارات", cat: "storage", catName: "مناطق التخزين والسيارات", x: -95, z: -15, w: 25, d: 55, h: 5, color: "#0284c7" },
+        { id: 6, name: "ورشة 1", cat: "workshops", catName: "الورش والخدمات", x: 10, z: -60, w: 18, d: 16, h: 14, color: "#d97706" },
+        { id: 7, name: "ورشة 4", cat: "workshops", catName: "الورش والخدمات", x: 35, z: -60, w: 18, d: 16, h: 14, color: "#d97706" },
+        { id: 8, name: "ورشة 2", cat: "workshops", catName: "الورش والخدمات", x: 40, z: -32, w: 20, d: 16, h: 14, color: "#f59e0b" },
+        { id: 9, name: "ورشة 3", cat: "workshops", catName: "الورش والخدمات", x: 35, z: 0, w: 18, d: 16, h: 14, color: "#d97706" },
+        { id: 10, name: "الرافعات الشوكية", cat: "workshops", catName: "الورش والخدمات", x: 10, z: 0, w: 22, d: 15, h: 11, color: "#eab308" },
+        { id: 11, name: "منطقة الخدمات", cat: "workshops", catName: "الورش والخدمات", x: 5, z: 45, w: 25, d: 16, h: 11, color: "#06b6d4" },
+        { id: 12, name: "PDC - مستودع قطع غيار", cat: "gates", catName: "مستودعات PDC والإدارة", x: 75, z: 18, w: 48, d: 32, h: 18, color: "#4f46e5" },
+        { id: 13, name: "مبنى الإدارة (PDC)", cat: "gates", catName: "مستودعات PDC والإدارة", x: 55, z: 50, w: 28, d: 18, h: 15, color: "#6366f1" },
+        { id: 14, name: "بوابة دخول العملاء", cat: "gates", catName: "البوابات والمسارات", x: 105, z: -20, w: 12, d: 12, h: 8, color: "#10b981" },
+        { id: 15, name: "بوابة الشحن", cat: "gates", catName: "البوابات والمسارات", x: 105, z: 62, w: 16, d: 12, h: 8, color: "#10b981" },
+        { id: 16, name: "بوابة العملاء", cat: "gates", catName: "البوابات والمسارات", x: -5, z: 72, w: 18, d: 10, h: 8, color: "#10b981" }
+    ];
+
+    let cam = { rotY: -0.55, rotX: 0.65, zoom: 2.6, panX: 0, panY: 0, targetPanX: 0, targetPanY: 0, targetZoom: 2.6 };
+    let isDragging = false, lastMouse = { x: 0, y: 0 };
+    let showLabels = true, simActive = true, selectedId = null;
+    let vehicleX = -110;
+
+    canvas.addEventListener('mousedown', e => { isDragging = true; lastMouse = { x: e.clientX, y: e.clientY }; });
+    window.addEventListener('mouseup', () => isDragging = false);
+    window.addEventListener('mousemove', e => {
+        if (!isDragging) return;
+        cam.rotY += (e.clientX - lastMouse.x) * 0.007;
+        cam.rotX = Math.max(0.15, Math.min(1.55, cam.rotX + (e.clientY - lastMouse.y) * 0.007));
+        lastMouse = { x: e.clientX, y: e.clientY };
+    });
+    canvas.addEventListener('wheel', e => {
+        cam.targetZoom = Math.max(1.2, Math.min(6, cam.targetZoom - e.deltaY * 0.0015));
+    });
+
+    function project(x, y, z) {
+        const cosY = Math.cos(cam.rotY), sinY = Math.sin(cam.rotY);
+        const rx = x * cosY - z * sinY;
+        const rz = x * sinY + z * cosY;
+
+        const cosX = Math.cos(cam.rotX), sinX = Math.sin(cam.rotX);
+        const ry = y * cosX - rz * sinX;
+        const finalZ = y * sinX + rz * cosX;
+
+        return {
+            x: canvas.width / 2 + (rx + cam.panX) * cam.zoom,
+            y: canvas.height / 2 + (-ry + cam.panY) * cam.zoom,
+            depth: finalZ
+        };
+    }
+
+    function shadeColor(hex, percent) {
+        let num = parseInt(hex.replace("#", ""), 16),
+            amt = Math.round(2.55 * percent),
+            R = (num >> 16) + amt, G = (num >> 8 & 0x00FF) + amt, B = (num & 0x0000FF) + amt;
+        return "#" + (0x1000000 + (R<255?R<1?0:R:255)*0x10000 + (G<255?G<1?0:G:255)*0x100 + (B<255?B<1?0:B:255)).toString(16).slice(1);
+    }
+
+    function drawBox(x, y, z, w, h, d, color, isSelected = false) {
+        const hw = w / 2, hd = d / 2;
+        const pts = new Array(
+            project(x - hw, y, z - hd), project(x + hw, y, z - hd),
+            project(x + hw, y, z + hd), project(x - hw, y, z + hd),
+            project(x - hw, y + h, z - hd), project(x + hw, y + h, z - hd),
+            project(x + hw, y + h, z + hd), project(x - hw, y + h, z + hd)
+        );
+
+        const faces = new Array(
+            { idx: new Array(4, 5, 6, 7), col: shadeColor(color, 15) },
+            { idx: new Array(0, 1, 5, 4), col: shadeColor(color, -15) },
+            { idx: new Array(2, 3, 7, 6), col: shadeColor(color, -25) },
+            { idx: new Array(1, 2, 6, 5), col: shadeColor(color, -10) },
+            { idx: new Array(3, 0, 4, 7), col: shadeColor(color, -20) }
+        );
+
+        faces.forEach(f => {
+            ctx.beginPath();
+            ctx.moveTo(pts[f.idx[0]].x, pts[f.idx[0]].y);
+            f.idx.slice(1).forEach(i => ctx.lineTo(pts[i].x, pts[i].y));
+            ctx.closePath();
+            ctx.fillStyle = isSelected ? "#38bdf8" : f.col;
+            ctx.fill();
+            ctx.strokeStyle = isSelected ? "#ffffff" : "rgba(15,23,42,0.5)";
+            ctx.lineWidth = isSelected ? 1.5 : 0.8;
+            ctx.stroke();
+        });
+
+        return project(x, y + h + 3, z);
+    }
+
+    const listEl = document.getElementById('locations-list');
+    function renderList(filterCat = 'all', query = '') {
+        listEl.innerHTML = '';
+        const filtered = zonesData.filter(z => (filterCat === 'all' || z.cat === filterCat) && z.name.includes(query));
+        document.getElementById('count-badge').textContent = `العناصر: ${filtered.length}`;
+        filtered.forEach(zone => {
+            const card = document.createElement('div');
+            card.className = 'loc-card';
+            card.style.borderRightColor = zone.color;
+            card.innerHTML = `<h4>${zone.name}</h4><span>${zone.catName}</span>`;
+            card.onclick = () => {
+                selectedId = zone.id;
+                cam.targetPanX = -zone.x * 0.7;
+                cam.targetPanY = -zone.z * 0.5;
+                cam.targetZoom = 3.8;
+            };
+            listEl.appendChild(card);
+        });
+    }
+    renderList();
+
+    document.getElementById('search').oninput = e => renderList(document.querySelector('.filter-btn.active').dataset.cat, e.target.value);
+    document.querySelectorAll('.filter-btn').forEach(btn => {
+        btn.onclick = () => {
+            document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            renderList(btn.dataset.cat, document.getElementById('search').value);
+        };
+    });
+
+    document.getElementById('btn-2d').onclick = () => { cam.rotX = 1.55; cam.rotY = 0; cam.targetPanX = 0; cam.targetPanY = 0; cam.targetZoom = 2.5; };
+    document.getElementById('btn-reset').onclick = () => { selectedId = null; cam = { rotY: -0.55, rotX: 0.65, zoom: cam.zoom, panX: cam.panX, panY: cam.panY, targetPanX: 0, targetPanY: 0, targetZoom: 2.6 }; };
+    document.getElementById('btn-labels').onclick = function() { showLabels = !showLabels; this.textContent = `المسميات: ${showLabels ? 'مفعلة' : 'مخفية'}`; this.classList.toggle('active'); };
+    document.getElementById('btn-sim').onclick = function() { simActive = !simActive; this.textContent = `المحاكاة: ${simActive ? 'نشطة' : 'متوقفة'}`; this.classList.toggle('active'); };
+
+    function renderLoop() {
+        ctx.fillStyle = "#0b1120";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        cam.panX += (cam.targetPanX - cam.panX) * 0.1;
+        cam.panY += (cam.targetPanY - cam.panY) * 0.1;
+        cam.zoom += (cam.targetZoom - cam.zoom) * 0.1;
+
+        drawBox(0, -2, 0, 260, 2, 170, "#1e293b");
+
+        const sortedZones = zonesData.slice().sort((a, b) => project(a.x, 0, a.z).depth - project(b.x, 0, b.z).depth);
+        const labelPositions = new Array();
+
+        sortedZones.forEach(z => {
+            const topPos = drawBox(z.x, 0, z.z, z.w, z.h, z.d, z.color, selectedId === z.id);
+            labelPositions.push({ pos: topPos, name: z.name, color: z.color });
+        });
+
+        if (simActive) { vehicleX += 0.5; if (vehicleX > 115) vehicleX = -115; }
+        drawBox(vehicleX, 0, 72, 8, 4, 4, "#ef4444");
+
+        if (showLabels) {
+            ctx.font = "bold 11px Segoe UI, Tahoma";
+            ctx.textAlign = "center";
+            labelPositions.forEach(item => {
+                const tw = ctx.measureText(item.name).width + 14;
+                ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
+                ctx.fillRect(item.pos.x - tw / 2, item.pos.y - 14, tw, 18);
+                ctx.strokeStyle = item.color;
+                ctx.strokeRect(item.pos.x - tw / 2, item.pos.y - 14, tw, 18);
+                ctx.fillStyle = "#f8fafc";
+                ctx.fillText(item.name, item.pos.x, item.pos.y - 1);
+            });
+        }
+
+        requestAnimationFrame(renderLoop);
+    }
+    renderLoop();
+</script>
 </body>
 </html>
